@@ -54,12 +54,19 @@ function appName(text) {
 const openHint =
   "Use open only for listed app and folder names. It cannot search. For an unlisted app, use a clearly identified icon on the current screen or explain the limitation. Never substitute a different app.";
 const shortcutHint =
-  "Use press for one key or chord such as down, enter, primary+l or primary+c. Modifiers (primary for Cmd or Ctrl, ctrl, alt, shift, meta) cannot be pressed alone.";
+  "Use press for one key or chord such as down, enter, primary+l or primary+c. Modifiers (primary for Cmd or Ctrl, ctrl, alt, shift, meta) cannot be pressed alone" +
+  (process.platform === "win32"
+    ? ", except meta, which opens the Windows Start menu."
+    : ".");
 
 // Every desktop driver accepts these chords.
 const chordPattern =
   "(?:(?:primary|ctrl|alt|shift|meta)\\s*\\+\\s*){0,4}(?:[a-z0-9,./=[\\]-]|space|enter|tab|escape|backspace|delete|home|end|left|right|up|down|pageup|pagedown)";
 const chordOnly = new RegExp("^" + chordPattern + "$", "i");
+// On Windows the Windows key alone opens Start. Only that driver sends it.
+const windowsKey = (text, platform = process.platform) =>
+  platform === "win32" && text === "meta";
+const pressable = (text) => chordOnly.test(text) || windowsKey(text);
 // Models and people spell the same keys many ways. Map every alias onto a
 // canonical chord the drivers and chordPattern already accept.
 const aliasKeys = {
@@ -220,7 +227,7 @@ function local(input, language, platform = process.platform) {
       }
       press = [...modifiers, normalizeShortcut(words.join(" "))].join("+");
     }
-    if (chordOnly.test(press)) return { action: "press", text: press };
+    if (pressable(press)) return { action: "press", text: press };
   }
   if (text === "click") return { action: "click" };
   const record = /^record (\d+)(?: seconds?)?$/.exec(text);
@@ -319,7 +326,11 @@ const tool = {
             text: {
               type: "string",
               description:
-                "Literal typing, label, shortcut or app name: " +
+                "Literal typing, label, shortcut or app name. " +
+                (process.platform === "win32"
+                  ? "On Windows, press meta alone opens the Start menu; inspect it before typing. "
+                  : "") +
+                "App names: " +
                 appNames.join(", "),
             },
             dy: {
@@ -437,7 +448,7 @@ function validate(steps) {
     }
     if (a === "press") {
       s.text = normalizeShortcut(s.text);
-      if (!chordOnly.test(s.text))
+      if (!pressable(s.text))
         throw new UnsupportedCommand("Unsupported shortcut", shortcutHint);
     }
     if (a === "scroll" && (!Number.isInteger(s.dy) || Math.abs(s.dy) > 3000))
@@ -493,6 +504,7 @@ module.exports = {
   UnsupportedCommand,
   openHint,
   shortcutHint,
+  windowsKey,
   supportsReferences,
   usesReference,
   referenceStep,

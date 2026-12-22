@@ -335,14 +335,118 @@ function user32() {
   const metric = lib.func("int GetSystemMetrics(int)");
   const point = ffi.struct("SkyCapturePOINT", { x: "int32_t", y: "int32_t" });
   const where = lib.func("int GetCursorPos(_Out_ SkyCapturePOINT *)");
+  const foreground = lib.func("void *GetForegroundWindow()");
   aware(-4);
   return {
     bounds: () => ({ x: 0, y: 0, width: metric(0), height: metric(1) }),
+    // The foreground window's handle as a decimal string, or null.
+    focus() {
+      const handle = foreground();
+      return handle ? String(ffi.address(handle)) : null;
+    },
     cursor() {
       const p = {};
       if (!where(p)) throw Error("Windows could not read the pointer.");
       return p;
     },
+  };
+}
+
+// Minimal PNG encoder for 32-bit BGRA rows, top-down.
+function encodePng(bgra, width, height) {
+  const zlib = require("node:zlib");
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0, o = 0; y < height; y++) {
+    raw[o++] = 0;
+    for (let x = 0, i = y * width * 4; x < width; x++, i += 4) {
+      raw[o++] = bgra[i + 2];
+      raw[o++] = bgra[i + 1];
+      raw[o++] = bgra[i];
+    }
+  }
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length);
+    head.write(type, 4, "latin1");
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(Buffer.concat([head.subarray(4), data])));
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw, { level: 6 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// Screen pixels through GDI, in the same physical-pixel space as user32()
+// (that call sets the process DPI awareness first). No helper process, so
+// security software that blocks capture scripts doesn't stop it.
+function gdi() {
+  const ffi = require("koffi");
+  const user = ffi.load("user32.dll");
+  const g = ffi.load("gdi32.dll");
+  const getDC = user.func("void *GetDC(void *)");
+  const releaseDC = user.func("int ReleaseDC(void *, void *)");
+  const compatibleDC = g.func("void *CreateCompatibleDC(void *)");
+  const compatibleBitmap = g.func(
+    "void *CreateCompatibleBitmap(void *, int, int)",
+  );
+  const select = g.func("void *SelectObject(void *, void *)");
+  const remove = g.func("int DeleteObject(void *)");
+  const removeDC = g.func("int DeleteDC(void *)");
+  const stretchMode = g.func("int SetStretchBltMode(void *, int)");
+  const brushOrigin = g.func("int SetBrushOrgEx(void *, int, int, void *)");
+  const stretch = g.func(
+    "int StretchBlt(void *, int, int, int, int, void *, int, int, int, int, uint32_t)",
+  );
+  const bits = g.func(
+    "int GetDIBits(void *, void *, uint32_t, uint32_t, _Out_ uint8_t *, void *, uint32_t)",
+  );
+  // Copies the source rectangle, scaled to width × height, as BGRA rows.
+  return function grab(src, width, height) {
+    const screen = getDC(null);
+    if (!screen) throw Error("Windows could not read the screen.");
+    const memory = compatibleDC(screen);
+    const bitmap = compatibleBitmap(screen, width, height);
+    const previous = select(memory, bitmap);
+    try {
+      const scaled = width !== src.width || height !== src.height;
+      if (scaled) {
+        stretchMode(memory, 4 /* HALFTONE */);
+        brushOrigin(memory, 0, 0, null);
+      }
+      // SRCCOPY | CAPTUREBLT, so layered windows are included.
+      if (
+        !stretch(
+          memory, 0, 0, width, height,
+          screen, src.x, src.y, src.width, src.height,
+          0x00cc0020 | 0x40000000,
+        )
+      )
+        throw Error("Windows could not copy the screen.");
+      select(memory, previous);
+      const info = Buffer.alloc(44);
+      info.writeUInt32LE(40);
+      info.writeInt32LE(width, 4);
+      info.writeInt32LE(-height, 8);
+      info.writeUInt16LE(1, 12);
+      info.writeUInt16LE(32, 14);
+      const out = Buffer.alloc(width * height * 4);
+      if (bits(memory, bitmap, 0, height, out, info, 0) !== height)
+        throw Error("Windows could not read the screen.");
+      return encodePng(out, width, height);
+    } finally {
+      select(memory, previous);
+      remove(bitmap);
+      removeDC(memory);
+      releaseDC(null, screen);
+    }
   };
 }
 
@@ -404,6 +508,7 @@ function windows(exec, win) {
   };
   return {
     bounds: async () => win.bounds(),
+    focus: async () => windowId(String(win.focus?.() ?? ""), /^\d+$/),
     cursor: async () => {
       const { x, y } = win.cursor();
       return { x, y };

@@ -12,6 +12,19 @@ const { join, delimiter } = require("node:path");
 const { existsSync } = require("node:fs");
 const { validate, navigation, LocalCommands } = require("./commands");
 const { View, desktopTool } = require("./zoom");
+const { mutates } = require("./controls/guard");
+
+// The desktop rejects a whole batch with a click after anything that can
+// change the screen. Say so before anything runs, so Claude can plan again.
+function clickAfterChange(steps) {
+  let changed = false;
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (changed && step?.action?.includes?.("click"))
+      return "A click after another click, key press, typing, scroll or app launch was rejected, because the screen may change in between. Send at most one click per call, as the last step, then look at the new screen before the next click";
+    if (typeof step?.action === "string") changed ||= mutates(step);
+  }
+  return "";
+}
 const { complete } = require("./complete");
 const { ready, transcribe } = require("./local-services");
 const { quickInstructions: instructions } = require("./realtime");
@@ -310,7 +323,7 @@ class ClaudeSubscription {
       model: this.model || models[0].id,
       system:
         instructions +
-        " Only use the desktop function. Each user message starts with a screenshot of the screen; every desktop result returns a fresh one." +
+        " Only use the desktop function. Each user message starts with a screenshot of the screen; every desktop result returns a fresh one. Put at most one click in a call, as its last step, and look at the new screen before the next click." +
         (this.preferences ? "\n" + this.preferences : ""),
       bridge: this.bridge,
       onEvent: (msg) => {
@@ -407,6 +420,8 @@ class ClaudeSubscription {
       let next;
       try {
         next = active.view.resolve(args.steps);
+        const rejected = clickAfterChange(next.steps);
+        if (rejected) throw Error(rejected);
       } catch (e) {
         // Nothing ran. Claude may plan again, a few times per request.
         if (++active.corrections > 3) throw e;

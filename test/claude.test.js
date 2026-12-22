@@ -119,6 +119,31 @@ test("invalid steps run nothing and Claude can plan again", async () => {
   assert.equal(events.error.length, 1);
 });
 
+test("a click after a click runs nothing and asks Claude to look again", async () => {
+  const { c, events } = client();
+  await c.ask("draw");
+  const called = await post(c.bridge, {
+    jsonrpc: "2.0",
+    id: 5,
+    method: "tools/call",
+    params: {
+      name: "desktop",
+      arguments: {
+        steps: [
+          { action: "click", x: 400, y: 150, effect: "none" },
+          { action: "click", x: 600, y: 350, effect: "none" },
+        ],
+      },
+    },
+  });
+  assert.equal(called.result.isError, true);
+  assert.match(called.result.content[0].text, /at most one click per call/);
+  assert.equal(events.acted.length, 0);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(events.error.length, 0);
+  c.close();
+});
+
 test("a tool call with no request in progress runs nothing", async () => {
   const { c, events } = client();
   const called = await post(c.bridge, {

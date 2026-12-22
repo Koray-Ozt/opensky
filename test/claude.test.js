@@ -92,7 +92,7 @@ test("the desktop tool runs validated steps and returns a new picture", async ()
   c.close();
 });
 
-test("invalid steps run nothing and end the request", async () => {
+test("invalid steps run nothing and Claude can plan again", async () => {
   const { c, events } = client();
   await c.ask("do it");
   const called = await post(c.bridge, {
@@ -102,8 +102,20 @@ test("invalid steps run nothing and end the request", async () => {
     params: { name: "desktop", arguments: { steps: [{ action: "format" }] } },
   });
   assert.equal(called.result.isError, true);
+  assert.match(called.result.content[0].text, /^Nothing ran/);
   assert.equal(events.acted.length, 0);
   await new Promise((r) => setTimeout(r, 10));
+  assert.equal(events.error.length, 0);
+  // After three corrections the request ends.
+  for (let id = 10; id < 13; id++)
+    await post(c.bridge, {
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name: "desktop", arguments: { steps: [{ action: "format" }] } },
+    });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(events.acted.length, 0);
   assert.equal(events.error.length, 1);
 });
 
@@ -132,7 +144,18 @@ test("the bridge answers only on its secret path", async () => {
   bridge.close();
 });
 
-test("Stop ends the Claude Code process", async () => {
+test("between requests the conversation carries on", async () => {
+  const { c, events } = client();
+  await c.ask("hello");
+  c.receive({ type: "result", subtype: "success", result: "Hi" });
+  const session = events.session;
+  c.interrupt();
+  assert.equal(session.closed, undefined);
+  assert.equal(c.session, session);
+  c.close();
+});
+
+test("Stop ends the Claude Code process while it works", async () => {
   const { c, events } = client();
   await c.ask("wait");
   const session = events.session;

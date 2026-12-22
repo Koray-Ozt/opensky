@@ -153,6 +153,21 @@ class Bridge {
 
 // One Claude Code process per conversation. Stop ends it; the next request
 // starts a new one.
+// For troubleshooting only: OPENSKY_CLAUDE_LOG names a file that gets what
+// Claude Code sends and receives, with screen images left out.
+function debugLog(direction, text) {
+  const file = process.env.OPENSKY_CLAUDE_LOG;
+  if (!file) return;
+  const clean = String(text).replace(
+    /"data":"[A-Za-z0-9+/=]{100,}"/g,
+    '"data":"…"',
+  );
+  require("node:fs").appendFile(
+    file,
+    new Date().toISOString() + " " + direction + " " + clean + "\n",
+    () => {},
+  );
+}
 class Session {
   constructor({ program, model, system, bridge, onEvent, onExit }) {
     const env = { ...process.env };
@@ -191,15 +206,24 @@ class Session {
         env,
         cwd: tmpdir(),
         windowsHide: true,
-        stdio: ["pipe", "pipe", "ignore"],
+        stdio: ["pipe", "pipe", "pipe"],
       },
     );
-    this.child.once("error", () =>
-      onExit("Could not launch Claude Code. Check the installation."),
+    debugLog("start", model);
+    createInterface({ input: this.child.stderr }).on("line", (line) =>
+      debugLog("stderr", line),
     );
-    this.child.once("exit", () => onExit("Claude Code stopped."));
+    this.child.once("error", (e) => {
+      debugLog("error", e.message);
+      onExit("Could not launch Claude Code. Check the installation.");
+    });
+    this.child.once("exit", (code) => {
+      debugLog("exit", code);
+      onExit("Claude Code stopped.");
+    });
     this.child.stdin.on("error", () => {});
     createInterface({ input: this.child.stdout }).on("line", (line) => {
+      debugLog("<-", line);
       let msg;
       try {
         msg = JSON.parse(line);
@@ -210,13 +234,13 @@ class Session {
     });
   }
   send(content) {
-    this.child.stdin.write(
-      JSON.stringify({
-        type: "user",
-        message: { role: "user", content },
-        parent_tool_use_id: null,
-      }) + "\n",
-    );
+    const line = JSON.stringify({
+      type: "user",
+      message: { role: "user", content },
+      parent_tool_use_id: null,
+    });
+    debugLog("->", line);
+    this.child.stdin.write(line + "\n");
   }
   close() {
     this.child.removeAllListeners("exit");
@@ -237,6 +261,8 @@ class ClaudeSubscription {
     this.deps = { command, Session, Bridge, ...deps };
     this.generation = 0;
     this.localVoice = true;
+    // The bar records at this rate. Local speech recognition expects 16 kHz.
+    this.rate = 16000;
     this.shortcuts ??= new LocalCommands();
     this.request ??= fetch;
     this.speech = new Speech(
@@ -251,7 +277,7 @@ class ClaudeSubscription {
         });
       },
       this.prepare,
-      16000,
+      this.rate,
       this.working,
     );
     this.speech.useLocalTranscription(
@@ -276,8 +302,10 @@ class ClaudeSubscription {
   async start() {
     await this.bridge.listening;
     if (this.closed) return;
-    const g = this.generation;
-    this.session = new this.deps.Session({
+    // Events count only while this process is the current one. It outlives
+    // requests, so it isn't tied to a generation.
+    let session;
+    session = this.session = new this.deps.Session({
       program: this.deps.command(),
       model: this.model || models[0].id,
       system:
@@ -286,10 +314,10 @@ class ClaudeSubscription {
         (this.preferences ? "\n" + this.preferences : ""),
       bridge: this.bridge,
       onEvent: (msg) => {
-        if (g === this.generation) this.receive(msg);
+        if (session === this.session) this.receive(msg);
       },
       onExit: (message) => {
-        if (g !== this.generation) return;
+        if (session !== this.session) return;
         this.session = null;
         if (this.current) this.fail(message);
       },
@@ -352,7 +380,13 @@ class ClaudeSubscription {
     const shot = await view.read(() => !this.closed && g === this.generation);
     if (this.closed || g !== this.generation) return;
     this.status("Thinking…");
-    this.current = { reply: "", rounds: 0, view, busy: false };
+    this.current = {
+      reply: "",
+      rounds: 0,
+      corrections: 0,
+      view,
+      busy: false,
+    };
     this.session.send([
       imageBlock(shot.image),
       ...(shot.hint ? [{ type: "text", text: shot.hint }] : []),
@@ -370,7 +404,25 @@ class ClaudeSubscription {
     }
     active.busy = true;
     try {
-      const next = active.view.resolve(args.steps);
+      let next;
+      try {
+        next = active.view.resolve(args.steps);
+      } catch (e) {
+        // Nothing ran. Claude may plan again, a few times per request.
+        if (++active.corrections > 3) throw e;
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text:
+                "Nothing ran in this call. Do not repeat earlier actions. " +
+                e.message +
+                (e.hint ? ". " + e.hint : "."),
+            },
+          ],
+        };
+      }
       const result = next.box
         ? "Read only. No input sent."
         : await active.view.act(next.steps);
@@ -436,15 +488,18 @@ class ClaudeSubscription {
       );
     }
   }
-  // Stop ends the Claude Code process. The next request starts a new one.
+  // Stop ends the Claude Code process only while it is working on something,
+  // so the conversation carries on between requests.
   interrupt() {
     this.generation++;
     this.voiceTurn?.abort();
     this.voiceTurn = null;
     this.speech.reset();
+    if (this.current) {
+      this.session?.close();
+      this.session = null;
+    }
     this.current = null;
-    this.session?.close();
-    this.session = null;
     this.cancel();
   }
   close() {
@@ -459,6 +514,7 @@ class ClaudeSubscription {
     this.bridge.close();
   }
   fail(message) {
+    debugLog("fail", message);
     if (!this.closed) {
       this.close();
       this.error(message);

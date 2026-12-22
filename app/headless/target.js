@@ -115,14 +115,12 @@ async function bindTarget(steps, screen, { signal, review = true } = {}) {
       // Moving onto a target sends nothing it could receive.
       if (method !== "move") started.add(step);
     },
-    // `separatePrompt` is set when approval came from a dialog that has
-    // already closed, so the window that answered can't receive the typing.
-    async ready({ patience = 15000, interval = 150, onWait, separatePrompt }) {
+    async ready({ patience = 15000, interval = 150, onWait }) {
       const deadline = Date.now() + patience;
       // Answering needs the terminal focused. If the typing would go to that
       // same window, it would reach the CLI's own input. If the answering
       // window can't be read, it may be that one.
-      if (window && !separatePrompt) {
+      if (window) {
         const answered = await focus();
         if (!answered)
           throw Error(

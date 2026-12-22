@@ -1,4 +1,20 @@
 const korean = {
+  "Signed in with Claude Code": "Claude Code로 로그인됨",
+  "Uses your Claude plan through Claude Code":
+    "Claude Code를 통해 Claude 요금제 사용",
+  "Use Claude": "Claude 사용",
+  "Uses Claude Code, signed in with your Claude plan. Requests count toward your plan.":
+    "Claude 요금제로 로그인한 Claude Code를 사용합니다. 요청은 요금제 사용량에 포함됩니다.",
+  "Claude isn’t connected yet": "Claude가 아직 연결되지 않았습니다",
+  "Find Claude Code": "Claude Code 찾기",
+  "Installed on this computer": "이 컴퓨터에 설치됨",
+  "With your Claude plan": "Claude 요금제로",
+  "Pick a model": "모델 선택",
+  "Connecting Claude": "Claude 연결 중",
+  "Opensky uses Claude Code on this computer.":
+    "Opensky는 이 컴퓨터의 Claude Code를 사용합니다.",
+  Found: "찾음",
+  "Claude is connected": "Claude가 연결되었습니다",
   "Paused · Open the app in Wayland mode to type.":
     "일시 정지 · 입력하려면 앱을 Wayland 모드로 여세요.",
   "Opensky checks one picture of your screen on this computer, then discards it.":
@@ -920,6 +936,22 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "Signed in with Claude Code": "已通过 Claude Code 登录",
+  "Uses your Claude plan through Claude Code":
+    "通过 Claude Code 使用你的 Claude 套餐",
+  "Use Claude": "使用 Claude",
+  "Uses Claude Code, signed in with your Claude plan. Requests count toward your plan.":
+    "使用已用你的 Claude 套餐登录的 Claude Code。请求会计入你的套餐用量。",
+  "Claude isn’t connected yet": "Claude 尚未连接",
+  "Find Claude Code": "查找 Claude Code",
+  "Installed on this computer": "已安装在这台电脑上",
+  "With your Claude plan": "使用你的 Claude 套餐",
+  "Pick a model": "选择模型",
+  "Connecting Claude": "正在连接 Claude",
+  "Opensky uses Claude Code on this computer.":
+    "Opensky 会使用这台电脑上的 Claude Code。",
+  Found: "已找到",
+  "Claude is connected": "Claude 已连接",
   "Paused · Open the app in Wayland mode to type.":
     "已暂停 · 请以 Wayland 模式打开应用以便输入。",
   "Opensky checks one picture of your screen on this computer, then discards it.":
@@ -1839,6 +1871,22 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "Signed in with Claude Code": "已透過 Claude Code 登入",
+  "Uses your Claude plan through Claude Code":
+    "透過 Claude Code 使用你的 Claude 方案",
+  "Use Claude": "使用 Claude",
+  "Uses Claude Code, signed in with your Claude plan. Requests count toward your plan.":
+    "使用已用你的 Claude 方案登入的 Claude Code。請求會計入你的方案用量。",
+  "Claude isn’t connected yet": "Claude 尚未連線",
+  "Find Claude Code": "尋找 Claude Code",
+  "Installed on this computer": "已安裝在這台電腦上",
+  "With your Claude plan": "使用你的 Claude 方案",
+  "Pick a model": "選擇模型",
+  "Connecting Claude": "正在連線 Claude",
+  "Opensky uses Claude Code on this computer.":
+    "Opensky 會使用這台電腦上的 Claude Code。",
+  Found: "已找到",
+  "Claude is connected": "Claude 已連線",
   "Paused · Open the app in Wayland mode to type.":
     "已暫停 · 請以 Wayland 模式開啟應用程式以便輸入。",
   "Opensky checks one picture of your screen on this computer, then discards it.":

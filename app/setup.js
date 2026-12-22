@@ -33,6 +33,7 @@ const heights = {
   voice: 0.12,
   ai: 0.24,
   chatgpt: 0.24,
+  claude: 0.24,
   local: 0.24,
   key: 0.24,
   server: 0.24,
@@ -53,6 +54,7 @@ const path = () => [
 const place = {
   voice: "mic",
   chatgpt: "ai",
+  claude: "ai",
   local: "ai",
   key: "ai",
   server: "ai",
@@ -363,6 +365,15 @@ const screens = {
         ),
         way(
           "",
+          "chat",
+          tr("Use Claude"),
+          tr(
+            "Uses Claude Code, signed in with your Claude plan. Requests count toward your plan.",
+          ),
+          "claude",
+        ),
+        way(
+          "",
           "here",
           tr("Keep it on {computer}", { computer: here() }),
           tr("Private and free. One 1.9 GB download."),
@@ -476,6 +487,72 @@ const screens = {
       next.focus();
     } catch (error) {
       if (current()) go("chatgpt", reason(error));
+    }
+  },
+  async claude() {
+    if (trouble) {
+      show(
+        copy(
+          tr("Claude isn’t connected yet"),
+          tr("Nothing has changed. You can try again or choose another way."),
+          true,
+        ),
+        h(".card.in.d2", null, line("no", tr("Sign in"), tr(trouble))),
+        foot(
+          link(tr("Choose another way"), () => go("ai")),
+          primary(tr("Try again"), () => go("claude")),
+        ),
+      );
+      return;
+    }
+    const find = line(
+      "go",
+      tr("Find Claude Code"),
+      tr("Installed on this computer"),
+    );
+    const sign = line("", tr("Signed in"), tr("With your Claude plan"));
+    const pick = line("", tr("Pick a model"), modelName(claudeModels[0].id));
+    const next = primary(tr("Continue"), after, { disabled: true });
+    show(
+      copy(
+        tr("Connecting Claude"),
+        tr("Opensky uses Claude Code on this computer."),
+        true,
+      ),
+      h(".card.in.d2", null, find, sign, pick),
+      foot(next),
+    );
+    const mine = token;
+    const current = () => mine === token;
+    try {
+      const status = await sky.invoke("claudeAccount");
+      if (!current()) return;
+      if (!status.installed)
+        throw Error(
+          "Install Claude Code from claude.com/code, then run claude in a terminal and log in.",
+        );
+      find.state("ok", tr("Found"));
+      if (!status.signedIn)
+        throw Error(
+          "Run claude in a terminal and log in with your Claude account, then try again.",
+        );
+      sign.state("ok", tr("Signed in"));
+      pick.state("go");
+      prefs = await sky.invoke("connect", {
+        connection: "claude",
+        model: claudeModels[0].id,
+      });
+      if (!current()) return;
+      pick.state("ok", modelName(claudeModels[0].id));
+      view.querySelector("h1").textContent = tr("Claude is connected");
+      $("sub").textContent = tr(
+        "Opensky picked {model}. You can change it in Settings.",
+        { model: modelName(claudeModels[0].id) },
+      );
+      next.disabled = false;
+      next.focus();
+    } catch (error) {
+      if (current()) go("claude", reason(error));
     }
   },
   async local() {

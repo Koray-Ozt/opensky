@@ -158,6 +158,24 @@ const chatModels = [
     detail: "The most capable. Uses the most of your plan.",
   },
 ];
+// Through Claude Code, on the person's Claude plan. Aliases follow the latest.
+const claudeModels = [
+  {
+    id: "sonnet",
+    name: "Claude Sonnet",
+    detail: "Quick, and sees your screen well.",
+  },
+  {
+    id: "haiku",
+    name: "Claude Haiku",
+    detail: "The quickest. Uses less of your plan.",
+  },
+  {
+    id: "opus",
+    name: "Claude Opus",
+    detail: "The most capable. Uses the most of your plan.",
+  },
+];
 
 // Happens on this computer. A key that two services share needs an answer.
 function recognize(value) {
@@ -172,6 +190,7 @@ const serviceFor = (connection) =>
   services.find((s) => s.models.some((m) => m.connection === connection));
 const own = {
   chatgpt: "ChatGPT",
+  claude: "Claude",
   custom: "Your server",
   ollama: "Ollama",
   studio: "MonstarX Studio",
@@ -183,6 +202,7 @@ const serviceName = (connection) =>
 const known = [
   ...services.flatMap((s) => s.models),
   ...chatModels,
+  ...claudeModels,
   { id: "qwen3-vl-2b", name: "Qwen3-VL 2B" },
 ];
 const modelName = (id) => known.find((m) => m.id === id)?.name || id || "";
@@ -200,6 +220,7 @@ if (typeof module !== "undefined")
     services,
     browsable,
     chatModels,
+    claudeModels,
     recognize,
     serviceFor,
     serviceName,

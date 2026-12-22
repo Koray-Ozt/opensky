@@ -98,7 +98,12 @@ const { computerCheck, desktopCommand } = require("./diagnostics");
 const { setOption } = require("./options");
 const { checkKey, inspectServer, localServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
-const { serviceName, isLive } = require("./ai");
+const { serviceName, isLive, claudeModels } = require("./ai");
+const {
+  ClaudeSubscription,
+  account: claudeAccount,
+  command: claudeCommand,
+} = require("./claude");
 const { Hotkey, labels } = require("./hotkey");
 const { useConnectorFolder, installConnector } = require("./connector");
 const codex = require("./codex");
@@ -930,6 +935,16 @@ setupHandler("set", (event, name, value) => {
   return change(name, value);
 });
 handle("account", (login) => account(login === true));
+// Claude Code must be installed and signed in with a Claude plan.
+handle("claudeAccount", async () => {
+  let program;
+  try {
+    program = claudeCommand();
+  } catch {
+    return { installed: false, signedIn: false };
+  }
+  return { installed: true, signedIn: await claudeAccount(program) };
+});
 handle("checkUpdates", checkForUpdates);
 handle("startAtLogin", (enabled) => {
   if (typeof enabled !== "boolean") throw Error("Choose on or off.");
@@ -1069,6 +1084,19 @@ handle("connect", async (choice) => {
     address === undefined &&
     localServer(next.customBaseUrl) &&
     model !== config.models?.custom;
+  if (connection === "claude") {
+    if (!claudeModels.some((m) => m.id === model))
+      throw Error("Choose a model first.");
+    let signedIn = false;
+    try {
+      signedIn = await claudeAccount(claudeCommand());
+    } catch {}
+    if (request !== connectionRequest) return null;
+    if (!signedIn)
+      throw Error(
+        "Sign in to Claude Code first: run claude in a terminal and log in with your Claude account.",
+      );
+  }
   if (
     checkModel ||
     checkLocal ||
@@ -1161,6 +1189,7 @@ handle("models", async () => {
     deepseek: async () =>
       deepseekModels(readKey("deepseek", config, safeStorage, providerEnv)),
     chatgpt: () => account(false),
+    claude: async () => claudeModels,
     ollama: async () =>
       (await discover("ollama", fetch, false)).models.map((id) => ({ id })),
     custom: async () =>
@@ -2964,6 +2993,7 @@ function connect() {
     throw Error("Check your " + serviceName(mode) + " API key.");
   const Client = {
     chatgpt: Subscription,
+    claude: ClaudeSubscription,
     openai: OpenAI,
     google: Google,
     api: Live,
@@ -3029,7 +3059,8 @@ function connect() {
       refreshSettings();
     },
     audioEnabled: !!config.routerAudio,
-    localVoice: mode === "chatgpt" && !!config.localVoice,
+    localVoice:
+      mode === "claude" || (mode === "chatgpt" && !!config.localVoice),
     language: languageCode(config.language),
     preferences: [
       languageInstructions(config.language),
